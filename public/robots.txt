@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sur-jar-25maktab.uz/sitemap.xml

@@ -180,6 +180,8 @@ export function AppDownloadSection({ lang }: { lang: Lang }) {
                     <a
                       href={apkInfo.downloadUrl}
                       download={apkInfo.filename}
+                      target="_blank"
+                      rel="noopener"
                       className="btn sun"
                     >
                       <Download className="w-4 h-4 shrink-0" />
@@ -354,6 +356,8 @@ export function AppDownloadSection({ lang }: { lang: Lang }) {
               <div className="space-y-2 pt-1">
                 <a
                   href={iosProfileUrl}
+                  target="_blank"
+                  rel="noopener"
                   className="btn ghost w-full justify-center"
                   style={{ color: 'var(--ink)' }}
                 >
