@@ -623,7 +623,7 @@ export async function handleD1ApiRequest(
       {
         ok: false,
         code: 'D1_NOT_BOUND',
-        error: 'Cloudflare Pages Settings → Functions → D1 database bindings bo‘limida DB bog‘lanishini maktab25-db ga ulang.',
+        error: 'Cloudflare Settings → Bindings bo‘limida DB bog‘lanishini maktab25-db ga ulang.',
       },
       503
     );
