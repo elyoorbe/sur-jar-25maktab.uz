@@ -15,7 +15,7 @@ export interface TeacherCredentialSpec {
   lastNameInitial: string;
 }
 
-function randomAlphaNum(length: number): string {
+export function generateTeacherRandomCode(length = 6): string {
   const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
   const bytes = new Uint8Array(length);
   if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.getRandomValues) {
@@ -34,7 +34,8 @@ function randomAlphaNum(length: number): string {
 
 export function buildTeacherDefaultPassword(
   fullName: string,
-  secretSuffix = ''
+  secretSuffix = '',
+  fixedEntropy?: string
 ): {
   password: string;
   firstNameInitial: string;
@@ -46,7 +47,7 @@ export function buildTeacherDefaultPassword(
   const firstNameInitial = firstSlug.charAt(0) || 'x';
   const lastNameInitial = lastSlug.charAt(0) || 'x';
   const cleanSuffix = String(secretSuffix || '').trim();
-  const entropy = randomAlphaNum(6);
+  const entropy = fixedEntropy || generateTeacherRandomCode(6);
   return {
     password: `${firstNameInitial}${lastNameInitial}-${entropy}${cleanSuffix}`,
     firstNameInitial,
@@ -56,7 +57,8 @@ export function buildTeacherDefaultPassword(
 
 export function buildTeacherCredentialsList(
   teachers: TeacherRecord[],
-  secretSuffix = ''
+  secretSuffix = '',
+  entropyStore?: Map<string, string>
 ): TeacherCredentialSpec[] {
   const usedCounts = new Map<string, number>();
 
@@ -66,9 +68,17 @@ export function buildTeacherCredentialsList(
     usedCounts.set(base, seen + 1);
     const username = seen === 0 ? base : `${base}-${seen + 1}`;
     const authEmail = `${username}@${TEACHER_AUTH_DOMAIN}`;
+
+    let entropy = entropyStore?.get(teacher.id);
+    if (!entropy) {
+      entropy = generateTeacherRandomCode(6);
+      entropyStore?.set(teacher.id, entropy);
+    }
+
     const { password, firstNameInitial, lastNameInitial } = buildTeacherDefaultPassword(
       teacher.name,
-      secretSuffix
+      secretSuffix,
+      entropy
     );
     return {
       teacher,

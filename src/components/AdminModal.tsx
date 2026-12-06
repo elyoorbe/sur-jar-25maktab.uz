@@ -74,7 +74,14 @@ import {
   TeacherRecord,
 } from '../types/school';
 import { compressImageToDataUrl, normalizeSafeUrl } from '../utils/imageCompress';
-import { buildTeacherCredentialsList } from '../utils/adminCredentialProvisioner';
+import {
+  buildTeacherCredentialsList,
+  buildTeacherDefaultPassword,
+  generateTeacherRandomCode,
+} from '../utils/adminCredentialProvisioner';
+
+const sharedTeacherEntropyMap = new Map<string, string>();
+const sharedIssuedPasswords: Record<string, string> = {};
 
 type DashboardFilter = 'all' | 'withClass' | 'withCert' | 'incomplete';
 type LoginFilter = 'all' | 'active' | 'pending';
@@ -182,6 +189,9 @@ export function AdminModal({
   const [loginPanelError, setLoginPanelError] = useState('');
   const [secretSuffix, setSecretSuffix] = useState('');
   const [copiedLoginId, setCopiedLoginId] = useState<string | null>(null);
+  const [issuedPasswords, setIssuedPasswords] = useState<Record<string, string>>(() => ({
+    ...sharedIssuedPasswords,
+  }));
   const bulkAbortRef = useRef(false);
 
   // Admissions tab state
@@ -795,7 +805,7 @@ export function AdminModal({
   };
 
   const credentialSpecs = useMemo(
-    () => buildTeacherCredentialsList(teachers, secretSuffix),
+    () => buildTeacherCredentialsList(teachers, secretSuffix, sharedTeacherEntropyMap),
     [teachers, secretSuffix]
   );
 
@@ -814,13 +824,14 @@ export function AdminModal({
       if (loginFilter === 'active' && !linked) return false;
       if (loginFilter === 'pending' && linked) return false;
       if (!q) return true;
-      const haystack = `${spec.teacher.name} ${spec.username} ${spec.defaultPassword} ${resolveSubjectText(
+      const issuedPass = issuedPasswords[spec.teacher.id] || (!linked ? spec.defaultPassword : '');
+      const haystack = `${spec.teacher.name} ${spec.username} ${issuedPass} ${resolveSubjectText(
         lang,
         spec.teacher.subj
       )}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [credentialSpecs, accountByTeacherId, loginSearch, loginFilter, lang]);
+  }, [credentialSpecs, accountByTeacherId, issuedPasswords, loginSearch, loginFilter, lang]);
 
   const activeLoginsCount = useMemo(
     () =>
@@ -833,16 +844,27 @@ export function AdminModal({
     if (!user || !isAdmin) return;
     const spec = credentialSpecs.find((s) => s.teacher.id === teacherId);
     if (!spec) return;
+    const wasActive = accountByTeacherId.has(teacherId);
+    const nextCode = wasActive ? generateTeacherRandomCode(6) : sharedTeacherEntropyMap.get(teacherId);
+    if (nextCode) {
+      sharedTeacherEntropyMap.set(teacherId, nextCode);
+    }
+    const passwordToSet = wasActive
+      ? buildTeacherDefaultPassword(spec.teacher.name, secretSuffix, nextCode).password
+      : spec.defaultPassword;
+
     setProvisioningId(teacherId);
     setLoginPanelError('');
     try {
       await provisionTeacherAccount(
         spec.teacher,
         spec.username,
-        spec.defaultPassword,
+        passwordToSet,
         user.uid
       );
-      onToast(translate(lang, 'adm.logins.created.one'));
+      sharedIssuedPasswords[teacherId] = passwordToSet;
+      setIssuedPasswords((prev) => ({ ...prev, [teacherId]: passwordToSet }));
+      onToast(translate(lang, wasActive ? 'adm.logins.reset.done' : 'adm.logins.created.one'));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Xatolik';
       if (msg === 'CUSTOM_PASSWORD_EXISTS') {
@@ -873,7 +895,7 @@ export function AdminModal({
     let createdCount = 0;
 
     try {
-      const CHUNK_SIZE = 6;
+      const CHUNK_SIZE = 2;
       for (let i = 0; i < pending.length; i += CHUNK_SIZE) {
         if (bulkAbortRef.current) break;
         const slice = pending.slice(i, i + CHUNK_SIZE);
@@ -884,6 +906,12 @@ export function AdminModal({
             password: spec.defaultPassword,
           }))
         );
+        const patch: Record<string, string> = {};
+        slice.forEach((spec) => {
+          sharedIssuedPasswords[spec.teacher.id] = spec.defaultPassword;
+          patch[spec.teacher.id] = spec.defaultPassword;
+        });
+        setIssuedPasswords((prev) => ({ ...prev, ...patch }));
         createdCount += count;
         setBulkProgress({
           done: Math.min(pending.length, i + slice.length),
@@ -917,6 +945,14 @@ export function AdminModal({
     }
   };
 
+  const resolveVisiblePassword = (spec: { teacher: TeacherRecord; defaultPassword: string }) => {
+    const isActive = accountByTeacherId.has(spec.teacher.id);
+    const issued = issuedPasswords[spec.teacher.id];
+    if (issued) return issued;
+    if (!isActive) return spec.defaultPassword;
+    return translate(lang, 'adm.logins.savedPass');
+  };
+
   const handleExportCredentialsCsv = () => {
     const header = ['No', 'F.I.Sh.', 'Fan', 'Login', "Boshlang'ich parol", 'Holati'];
     const rows = credentialSpecs.map((spec, idx) => {
@@ -928,7 +964,7 @@ export function AdminModal({
         spec.teacher.name,
         resolveSubjectText(lang, spec.teacher.subj),
         spec.username,
-        spec.defaultPassword,
+        resolveVisiblePassword(spec),
         status,
       ].map((cell) => `"${String(cell || '').replace(/"/g, '""')}"`);
     });
@@ -947,7 +983,7 @@ export function AdminModal({
   const handleCopyAllCredentials = async () => {
     const lines = credentialSpecs.map(
       (spec, idx) =>
-        `${idx + 1}. ${spec.teacher.name} — Login: ${spec.username} | Parol: ${spec.defaultPassword}`
+        `${idx + 1}. ${spec.teacher.name} — Login: ${spec.username} | Parol: ${resolveVisiblePassword(spec)}`
     );
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
@@ -2095,6 +2131,9 @@ export function AdminModal({
                       const isBusy = provisioningId === spec.teacher.id;
                       const isCopied = copiedLoginId === spec.teacher.id;
                       const displayUsername = account?.username || spec.username;
+                      const knownPassword =
+                        issuedPasswords[spec.teacher.id] ||
+                        (!isActive ? spec.defaultPassword : null);
 
                       return (
                         <div
@@ -2124,45 +2163,63 @@ export function AdminModal({
                                 {translate(lang, 'adm.logins.username')}:{' '}
                                 <strong className="text-[var(--cobalt)]">{displayUsername}</strong>
                               </span>
-                              <span className="px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] font-mono">
-                                {translate(lang, 'adm.logins.pass')}:{' '}
-                                <strong>{spec.defaultPassword}</strong>
-                              </span>
+                              {knownPassword ? (
+                                <span className="px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] font-mono">
+                                  {translate(
+                                    lang,
+                                    isActive ? 'adm.logins.justSet' : 'adm.logins.pass'
+                                  )}
+                                  : <strong>{knownPassword}</strong>
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)]">
+                                  {translate(lang, 'adm.logins.savedPass')}
+                                </span>
+                              )}
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              className="adm-trigger"
-                              onClick={() =>
-                                void handleCopyCredential(
-                                  spec.teacher.id,
-                                  displayUsername,
-                                  spec.defaultPassword
-                                )
-                              }
-                            >
-                              {isCopied ? (
-                                <Check className="w-3.5 h-3.5 text-[var(--mint)]" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                              <span>{translate(lang, 'adm.logins.copy')}</span>
-                            </button>
-                            {!isActive && (
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {knownPassword && (
                               <button
                                 type="button"
-                                className="btn sm"
-                                disabled={isBusy || bulkBusy}
-                                onClick={() => void handleProvisionSingle(spec.teacher.id)}
+                                className="adm-trigger"
+                                onClick={() =>
+                                  void handleCopyCredential(
+                                    spec.teacher.id,
+                                    displayUsername,
+                                    knownPassword
+                                  )
+                                }
                               >
-                                <UserPlus className="w-3.5 h-3.5" />
-                                <span>
-                                  {isBusy ? '...' : translate(lang, 'adm.logins.create')}
-                                </span>
+                                {isCopied ? (
+                                  <Check className="w-3.5 h-3.5 text-[var(--mint)]" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                                <span>{translate(lang, 'adm.logins.copy')}</span>
                               </button>
                             )}
+                            <button
+                              type="button"
+                              className={isActive ? 'adm-trigger' : 'btn sm'}
+                              disabled={isBusy || bulkBusy}
+                              onClick={() => void handleProvisionSingle(spec.teacher.id)}
+                            >
+                              {isActive ? (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              ) : (
+                                <UserPlus className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isBusy
+                                  ? '...'
+                                  : translate(
+                                      lang,
+                                      isActive ? 'adm.logins.reset' : 'adm.logins.create'
+                                    )}
+                              </span>
+                            </button>
                           </div>
                         </div>
                       );

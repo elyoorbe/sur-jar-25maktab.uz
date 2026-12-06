@@ -1306,6 +1306,7 @@ export async function handleD1ApiRequest(
                email = excluded.email,
                display_name = excluded.display_name,
                password_hash = excluded.password_hash,
+               must_change_password = 1,
                updated_at = excluded.updated_at`
           )
           .bind(userId, username, authEmail, teacherId, displayName, passwordHash, actor.id, now, now),

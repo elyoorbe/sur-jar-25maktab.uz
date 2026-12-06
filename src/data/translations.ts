@@ -661,6 +661,10 @@ export const TR: Record<string, [string, string, string]> = {
   'adm.logins.filter.active': ['Faol loginlar', 'Активные', 'Active'],
   'adm.logins.filter.pending': ['Yaratilmaganlar', 'Ожидают', 'Pending'],
   'adm.logins.custompass': ['Paroli o‘zgartirilgan (allaqachon faol)', 'Пароль уже изменён учителем', 'Already active with custom password'],
+  'adm.logins.reset': ['Parolni yangilash', 'Сбросить пароль', 'Reset password'],
+  'adm.logins.reset.done': ['Yangi parol saqlandi! Nusxalab o‘qituvchiga bering.', 'Новый пароль сохранён! Скопируйте и передайте учителю.', 'New password saved! Copy and share with the teacher.'],
+  'adm.logins.savedPass': ['Saqlangan (ko‘rish uchun «Parolni yangilash» ni bosing)', 'Сохранён (нажмите «Сбросить пароль» для нового)', 'Saved (click Reset password for a new one)'],
+  'adm.logins.justSet': ['Saqlangan parol', 'Сохранённый пароль', 'Active password'],
   'teacher.panel.title': ['O‘qituvchi shaxsiy kabineti', 'Личный кабинет учителя', 'Teacher portal'],
   'teacher.panel.btn': ['Mening profilim', 'Мой профиль', 'My profile'],
   'teacher.panel.lockedHint': [
