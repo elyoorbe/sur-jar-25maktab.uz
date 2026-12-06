@@ -805,7 +805,7 @@ export function AdminModal({
   };
 
   const credentialSpecs = useMemo(
-    () => buildTeacherCredentialsList(teachers, secretSuffix, sharedTeacherEntropyMap),
+    () => buildTeacherCredentialsList(teachers, secretSuffix),
     [teachers, secretSuffix]
   );
 
