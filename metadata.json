@@ -1,0 +1,8 @@
+{
+  "name": "25-sonli maktab",
+  "description": "25-sonli maktab rasmiy portali — o'qituvchilar, sinflar, dars jadvallari, sertifikatlar va admin boshqaruv tizimi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

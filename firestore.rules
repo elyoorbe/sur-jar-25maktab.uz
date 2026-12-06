@@ -1,0 +1,472 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'elyorbe900@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function teacherIdForAuthEmail(email) {
+      return {
+        'abdimurotova-muxlisa@teacher.maktab25.uz': 't-001',
+        'abdurasulova-marjona@teacher.maktab25.uz': 't-002',
+        'alimurodova-dilfuza@teacher.maktab25.uz': 't-003',
+        'aliqulov-komil@teacher.maktab25.uz': 't-004',
+        'alisherova-durdona@teacher.maktab25.uz': 't-005',
+        'allamurodova-sayyora@teacher.maktab25.uz': 't-006',
+        'allanazarova-asal@teacher.maktab25.uz': 't-007',
+        'altiboyeva-yulduz@teacher.maktab25.uz': 't-008',
+        'avazova-nafisa@teacher.maktab25.uz': 't-009',
+        'azamova-zulfizar@teacher.maktab25.uz': 't-010',
+        'ashurova-sojida@teacher.maktab25.uz': 't-011',
+        'baymuratova-zarifa@teacher.maktab25.uz': 't-012',
+        'boboqulova-aziza@teacher.maktab25.uz': 't-013',
+        'bozorov-xayitmurod@teacher.maktab25.uz': 't-014',
+        'botayeva-iroda@teacher.maktab25.uz': 't-015',
+        'davlatova-barno@teacher.maktab25.uz': 't-016',
+        'davlatova-komila@teacher.maktab25.uz': 't-017',
+        'djavliyeva-saodat@teacher.maktab25.uz': 't-018',
+        'durmanova-dildora@teacher.maktab25.uz': 't-019',
+        'ergashova-komila@teacher.maktab25.uz': 't-020',
+        'ergashova-zebiniso@teacher.maktab25.uz': 't-021',
+        'eshmuradova-shaxnoza@teacher.maktab25.uz': 't-022',
+        'garafutdinova-ruzana@teacher.maktab25.uz': 't-023',
+        'gulboyeva-lobar@teacher.maktab25.uz': 't-024',
+        'guriyeva-fazilat@teacher.maktab25.uz': 't-025',
+        'ibodullayeva-sayyora@teacher.maktab25.uz': 't-026',
+        'ikromova-aziza@teacher.maktab25.uz': 't-027',
+        'iskanova-shoxida@teacher.maktab25.uz': 't-028',
+        'ismoilov-ilyos@teacher.maktab25.uz': 't-029',
+        'ishburiyeva-saltanat@teacher.maktab25.uz': 't-030',
+        'jamgirova-dilnoza@teacher.maktab25.uz': 't-031',
+        'javliyeva-farangiz@teacher.maktab25.uz': 't-032',
+        'jorayeva-xamida@teacher.maktab25.uz': 't-033',
+        'jumanazarova-baxtigul@teacher.maktab25.uz': 't-034',
+        'jumanazarova-sabrinabonu@teacher.maktab25.uz': 't-035',
+        'jumayev-xidir@teacher.maktab25.uz': 't-036',
+        'karimova-muqaddas@teacher.maktab25.uz': 't-037',
+        'karimova-odinaxon@teacher.maktab25.uz': 't-038',
+        'kurbanov-baxtiyor@teacher.maktab25.uz': 't-039',
+        'kochkinova-sogdiyona@teacher.maktab25.uz': 't-040',
+        'mahmudova-maftuna@teacher.maktab25.uz': 't-041',
+        'maksudova-moxichehra@teacher.maktab25.uz': 't-042',
+        'mamadiyeva-qunduz@teacher.maktab25.uz': 't-043',
+        'mamajonova-shahnoza@teacher.maktab25.uz': 't-044',
+        'mamatqulova-qunduz@teacher.maktab25.uz': 't-045',
+        'mengatova-rano@teacher.maktab25.uz': 't-046',
+        'mengliyeva-sadoqat@teacher.maktab25.uz': 't-047',
+        'merganov-shuxrat@teacher.maktab25.uz': 't-048',
+        'mirzayev-yoldosh@teacher.maktab25.uz': 't-049',
+        'murodova-aziza@teacher.maktab25.uz': 't-050',
+        'mustapakulova-gulbaxor@teacher.maktab25.uz': 't-051',
+        'muxammadiyeva-fatima@teacher.maktab25.uz': 't-052',
+        'normatova-fotimaxon@teacher.maktab25.uz': 't-053',
+        'normuradova-shohista@teacher.maktab25.uz': 't-054',
+        'normominova-mohira@teacher.maktab25.uz': 't-055',
+        'oltiboyev-abduraim@teacher.maktab25.uz': 't-056',
+        'orolova-durdona@teacher.maktab25.uz': 't-057',
+        'panjiyev-muxriddin@teacher.maktab25.uz': 't-058',
+        'polatova-maftuna@teacher.maktab25.uz': 't-059',
+        'qozoqova-maxfuza@teacher.maktab25.uz': 't-060',
+        'qulturayev-mexriddin@teacher.maktab25.uz': 't-061',
+        'qurbanova-gulirano@teacher.maktab25.uz': 't-062',
+        'qurbonboyeva-oqiljon@teacher.maktab25.uz': 't-063',
+        'qurbonova-shoira@teacher.maktab25.uz': 't-064',
+        'rahmatova-saida@teacher.maktab25.uz': 't-065',
+        'roziyeva-rano@teacher.maktab25.uz': 't-066',
+        'safarova-shoira@teacher.maktab25.uz': 't-067',
+        'saparova-marguba@teacher.maktab25.uz': 't-068',
+        'suyunova-oygul@teacher.maktab25.uz': 't-069',
+        'suyunova-sohiba@teacher.maktab25.uz': 't-070',
+        'temirova-barchin@teacher.maktab25.uz': 't-071',
+        'togaymurodova-gulsanam@teacher.maktab25.uz': 't-072',
+        'toshtemirova-zarina@teacher.maktab25.uz': 't-073',
+        'turayeva-nasiba@teacher.maktab25.uz': 't-074',
+        'turdimuratova-nilufar@teacher.maktab25.uz': 't-075',
+        'tursoatova-gulxayri@teacher.maktab25.uz': 't-076',
+        'toraqulova-marifat@teacher.maktab25.uz': 't-077',
+        'usanova-feruza@teacher.maktab25.uz': 't-078',
+        'xaliqova-dilbar@teacher.maktab25.uz': 't-079',
+        'xudoyberdiyeva-safargul@teacher.maktab25.uz': 't-080',
+        'xudoyberdiyeva-uljamol@teacher.maktab25.uz': 't-081',
+        'xudoyqulova-mehriniso@teacher.maktab25.uz': 't-082',
+        'xujamberdiyeva-ugilshod@teacher.maktab25.uz': 't-083',
+        'yarmatova-gulsara@teacher.maktab25.uz': 't-084',
+        'yuldasheva-dilbar@teacher.maktab25.uz': 't-085',
+        'yoldoshev-gulombek@teacher.maktab25.uz': 't-086',
+        'oralova-muxlisa@teacher.maktab25.uz': 't-087',
+        'shamayeva-dilnavoz@teacher.maktab25.uz': 't-088',
+        'sharifova-mamura@teacher.maktab25.uz': 't-089',
+        'shoberdiyeva-dilbar@teacher.maktab25.uz': 't-090',
+        'shoimova-shaxnoza@teacher.maktab25.uz': 't-091',
+        'shoydullayeva-etibor@teacher.maktab25.uz': 't-092',
+        'choriyeva-dildora@teacher.maktab25.uz': 't-093',
+        'chorshambiyeva-saodat@teacher.maktab25.uz': 't-094',
+        'chorshanbiyev-gayrat@teacher.maktab25.uz': 't-095',
+        'kobilova-muborak@teacher.maktab25.uz': 't-096',
+        'menglimamatova-muxlisa@teacher.maktab25.uz': 't-097',
+        'roziyeva-marjona@teacher.maktab25.uz': 't-098',
+        'esanova-shahrizoda@teacher.maktab25.uz': 't-099',
+        'islamova-shohida@teacher.maktab25.uz': 't-100',
+        'shoberdiyev-abdumomin@teacher.maktab25.uz': 't-101',
+        'gokul-mukunda@teacher.maktab25.uz': 't-102'
+      }.get(email, '');
+    }
+
+    function isTeacherOwner(teacherId) {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && (
+          (exists(/databases/$(database)/documents/teacherAccounts/$(request.auth.uid))
+            && get(/databases/$(database)/documents/teacherAccounts/$(request.auth.uid)).data.teacherId == teacherId)
+          || (request.auth.token.email is string && teacherIdForAuthEmail(request.auth.token.email) == teacherId)
+        );
+    }
+
+    function isLinkedTeacher() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && (
+          exists(/databases/$(database)/documents/teacherAccounts/$(request.auth.uid))
+          || (request.auth.token.email is string && teacherIdForAuthEmail(request.auth.token.email) != '')
+        );
+    }
+
+    function canEditSchedules() {
+      return isAdmin() || isLinkedTeacher();
+    }
+
+    // Certificate validation helper (bounded item shape)
+    function isValidCertificate(cert) {
+      return cert is map
+        && cert.keys().hasAll(['id', 'title', 'issuer', 'date', 'url'])
+        && cert.keys().hasOnly(['id', 'title', 'issuer', 'date', 'url'])
+        && cert.id is string && cert.id.size() >= 1 && cert.id.size() <= 64
+        && cert.title is string && cert.title.size() >= 1 && cert.title.size() <= 200
+        && cert.issuer is string && cert.issuer.size() <= 200
+        && cert.date is string && cert.date.size() <= 40
+        && cert.url is string && cert.url.size() <= 45000;
+    }
+
+    // Teacher blueprint validation helper
+    function isValidTeacher(data, teacherId) {
+      return data.keys().hasAll([
+          'id', 'order', 'name', 'ini', 'subj', 'grp', 'exp',
+          'cat', 'home', 'classes', 'room', 'q', 'about',
+          'education', 'certificates', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'order', 'name', 'ini', 'subj', 'grp', 'exp',
+          'cat', 'home', 'classes', 'room', 'q', 'about',
+          'education', 'certificates', 'photoUrl', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == teacherId && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.order is number && data.order >= 0 && data.order <= 100000
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.ini is string && data.ini.size() >= 1 && data.ini.size() <= 8
+        && data.subj is string && data.subj.size() >= 1 && data.subj.size() <= 120
+        && data.grp is string && data.grp.size() <= 40
+        && (data.exp == null || (data.exp is number && data.exp >= 0 && data.exp <= 80))
+        && data.cat is string && data.cat.size() <= 20
+        && data.home is string && data.home.size() <= 16
+        && data.classes is string && data.classes.size() <= 300
+        && data.room is string && data.room.size() <= 40
+        && data.q is string && data.q.size() <= 300
+        && data.about is string && data.about.size() <= 2000
+        && data.education is string && data.education.size() <= 300
+        && data.certificates is list
+        && data.certificates.size() <= 15
+        && (data.certificates.size() == 0 || isValidCertificate(data.certificates[0]))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 45000))
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLessonList(listVal) {
+      return listVal is list
+        && listVal.size() <= 8
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 80));
+    }
+
+    function isValidScheduleDays(days) {
+      return days is map
+        && days.keys().hasAll(['du', 'se', 'ch', 'pa', 'ju', 'sh'])
+        && days.keys().hasOnly(['du', 'se', 'ch', 'pa', 'ju', 'sh'])
+        && isValidLessonList(days.du)
+        && isValidLessonList(days.se)
+        && isValidLessonList(days.ch)
+        && isValidLessonList(days.pa)
+        && isValidLessonList(days.ju)
+        && isValidLessonList(days.sh);
+    }
+
+    function isValidSchedule(data, classId) {
+      return data.keys().hasAll([
+          'classId', 'shift', 'times', 'days', 'note', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'classId', 'shift', 'times', 'days', 'note', 'updatedBy', 'updatedAt'
+        ])
+        && data.classId is string && data.classId == classId && data.classId.size() >= 2 && data.classId.size() <= 16 && data.classId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.shift is string && data.shift.size() >= 1 && data.shift.size() <= 10
+        && data.times is list && data.times.size() >= 1 && data.times.size() <= 8
+        && data.times[0] is string && data.times[0].size() <= 20
+        && isValidScheduleDays(data.days)
+        && data.note is string && data.note.size() <= 300
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'addedBy', 'createdAt'])
+        && data.uid is string && data.uid == adminId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.addedBy is string && data.addedBy == request.auth.uid && data.addedBy.size() <= 128
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidTeacherAccount(data, accountId) {
+      return data.keys().hasAll(['uid', 'teacherId', 'username', 'authEmail', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'teacherId', 'username', 'authEmail', 'createdBy', 'createdAt'])
+        && data.uid is string && data.uid == accountId && isValidId(data.uid)
+        && data.teacherId is string && isValidId(data.teacherId) && data.teacherId.size() <= 64
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 140
+        && data.authEmail is string && data.authEmail.size() >= 5 && data.authEmail.size() <= 200
+        && data.createdBy is string && data.createdBy == request.auth.uid && data.createdBy.size() <= 128
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidAdmission(data, admissionId) {
+      return data.keys().hasAll([
+          'id', 'name', 'phone', 'cls', 'msg', 'lang', 'status', 'telegramSent', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'phone', 'cls', 'msg', 'lang', 'status', 'telegramSent', 'createdAt'
+        ])
+        && data.id is string && data.id == admissionId && data.id.size() >= 4 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 3 && data.name.size() <= 140
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 32
+        && data.cls is string && data.cls.size() >= 1 && data.cls.size() <= 2 && data.cls.matches('^([1-9]|1[01])$')
+        && data.msg is string && data.msg.size() <= 1000
+        && data.lang is string && data.lang.size() == 2 && data.lang in ['uz', 'ru', 'en']
+        && data.status is string && data.status.size() >= 3 && data.status.size() <= 20 && data.status in ['new', 'contacted', 'accepted']
+        && data.telegramSent is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNews(data, newsId) {
+      return data.keys().hasAll([
+          'id', 'title', 'summary', 'content', 'category',
+          'imageUrl', 'pinned', 'authorName', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'summary', 'content', 'category',
+          'imageUrl', 'pinned', 'authorName', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == newsId && data.id.size() >= 4 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 200
+        && data.summary is string && data.summary.size() <= 400
+        && data.content is string && data.content.size() >= 5 && data.content.size() <= 4000
+        && data.category is string && data.category in ['announcement', 'event', 'achievement', 'urgent']
+        && data.imageUrl is string && data.imageUrl.size() <= 45000
+        && data.pinned is bool
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 140
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Teachers public directory (no PII; readable by everyone, writable by verified admins or the linked teacher for their own record)
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId);
+      allow list: if true;
+      allow create: if isSignedIn()
+        && isValidId(teacherId)
+        && isValidTeacher(incoming(), teacherId)
+        && (isAdmin() || isTeacherOwner(teacherId));
+      allow update: if isSignedIn()
+        && isValidId(teacherId)
+        && isValidTeacher(incoming(), teacherId)
+        && incoming().id == existing().id
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'order', 'name', 'ini', 'subj', 'grp', 'exp',
+              'cat', 'home', 'classes', 'room', 'q', 'about',
+              'education', 'certificates', 'photoUrl', 'updatedBy', 'updatedAt'
+            ])
+          )
+          || (
+            isTeacherOwner(teacherId)
+            && incoming().order == existing().order
+            && incoming().name == existing().name
+            && incoming().home == existing().home
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ini', 'subj', 'grp', 'exp', 'cat',
+              'classes', 'room', 'q', 'about',
+              'education', 'certificates', 'photoUrl', 'updatedBy', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(teacherId)
+        && isAdmin();
+    }
+
+    // Individual teacher UID-to-teacherId account links (created by admins or verified pre-mapped teacher account; teachers read only their own link)
+    match /teacherAccounts/{accountId} {
+      allow get: if isSignedIn()
+        && isValidId(accountId)
+        && (request.auth.uid == accountId || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(accountId)
+        && isValidTeacherAccount(incoming(), accountId)
+        && (
+          isAdmin()
+          || (
+            request.auth.uid == accountId
+            && request.auth.token.firebase.sign_in_provider == 'password'
+            && request.auth.token.email is string
+            && incoming().authEmail == request.auth.token.email
+            && incoming().username + '@teacher.maktab25.uz' == request.auth.token.email
+            && teacherIdForAuthEmail(request.auth.token.email) == incoming().teacherId
+            && incoming().createdBy == request.auth.uid
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(accountId)
+        && isValidTeacherAccount(incoming(), accountId)
+        && isAdmin()
+        && incoming().uid == existing().uid;
+      allow delete: if isSignedIn()
+        && isValidId(accountId)
+        && isAdmin();
+    }
+
+    // Weekly class timetables (publicly readable, writable by verified admins or signed-in linked teachers)
+    match /schedules/{classId} {
+      allow get: if isValidId(classId);
+      allow list: if true;
+      allow create: if isSignedIn()
+        && isValidId(classId)
+        && isValidSchedule(incoming(), classId)
+        && canEditSchedules();
+      allow update: if isSignedIn()
+        && isValidId(classId)
+        && isValidSchedule(incoming(), classId)
+        && canEditSchedules()
+        && incoming().classId == existing().classId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'shift', 'times', 'days', 'note', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn()
+        && isValidId(classId)
+        && canEditSchedules();
+    }
+
+    // Delegated administrator accounts
+    match /admins/{adminId} {
+      allow get: if isSignedIn()
+        && isValidId(adminId)
+        && (request.auth.uid == adminId || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isSignedIn()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming(), adminId)
+        && isBootstrappedAdmin();
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidId(adminId)
+        && isBootstrappedAdmin();
+    }
+
+    // Student admission applications (visitors can create; only verified admins can read/manage PII)
+    match /admissions/{admissionId} {
+      allow get: if isSignedIn()
+        && isValidId(admissionId)
+        && isAdmin();
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isValidId(admissionId)
+        && isValidAdmission(incoming(), admissionId)
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(admissionId)
+        && isValidAdmission(incoming(), admissionId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().name == existing().name
+        && incoming().phone == existing().phone
+        && incoming().cls == existing().cls
+        && incoming().msg == existing().msg
+        && incoming().lang == existing().lang
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isSignedIn()
+        && isValidId(admissionId)
+        && isAdmin();
+    }
+
+    // School news and announcements (publicly readable; writable only by verified admins)
+    match /news/{newsId} {
+      allow get: if isValidId(newsId);
+      allow list: if true;
+      allow create: if isSignedIn()
+        && isValidId(newsId)
+        && isValidNews(incoming(), newsId)
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(newsId)
+        && isValidNews(incoming(), newsId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'summary', 'content', 'category',
+          'imageUrl', 'pinned', 'authorName', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn()
+        && isValidId(newsId)
+        && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,8 @@
+name = "sur-jar-25maktab"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "./dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "maktab25-db"
+database_id = "74cb979d-5f0b-4bbd-b02f-02735022182b"

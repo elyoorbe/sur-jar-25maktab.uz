@@ -1,0 +1,466 @@
+{
+  "entities": {
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Public school teacher directory record with class assignments and certificates managed by school administrators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable teacher identifier slug",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "number",
+          "description": "Display sort index"
+        },
+        "name": {
+          "type": "string",
+          "description": "Teacher full name",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "ini": {
+          "type": "string",
+          "description": "Two-letter initials",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "subj": {
+          "type": "string",
+          "description": "Subject translation key or subject label",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "grp": {
+          "type": "string",
+          "description": "Subject group key (e.g. grp.aniq, grp.till) or empty string",
+          "maxLength": 40
+        },
+        "exp": {
+          "type": "number",
+          "description": "Years of teaching experience (or -1 / null when unset)"
+        },
+        "cat": {
+          "type": "string",
+          "description": "Qualification category (hi, c1, c2, or empty)",
+          "maxLength": 20
+        },
+        "home": {
+          "type": "string",
+          "description": "Homeroom class ID (e.g. 5-A) or empty string",
+          "maxLength": 16
+        },
+        "classes": {
+          "type": "string",
+          "description": "Comma-separated list of classes taught",
+          "maxLength": 300
+        },
+        "room": {
+          "type": "string",
+          "description": "Assigned classroom number or key",
+          "maxLength": 40
+        },
+        "q": {
+          "type": "string",
+          "description": "Teacher quote key or custom quote text",
+          "maxLength": 300
+        },
+        "about": {
+          "type": "string",
+          "description": "Teacher biography and notes",
+          "maxLength": 2000
+        },
+        "education": {
+          "type": "string",
+          "description": "Higher education institution and degree",
+          "maxLength": 300
+        },
+        "certificates": {
+          "type": "array",
+          "description": "Bounded list of teacher certificates (max 15 items)"
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional teacher profile photo URL, compressed JPEG data URL, or 'none' to hide archive photo",
+          "maxLength": 45000
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of administrator who created or updated this record",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "name",
+        "ini",
+        "subj",
+        "grp",
+        "cat",
+        "home",
+        "classes",
+        "room",
+        "q",
+        "about",
+        "education",
+        "certificates",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator record for managing school teachers, classes, and certificates.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Administrator email address",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID of bootstrapped admin who granted access",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin was added"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "addedBy",
+        "createdAt"
+      ]
+    },
+    "ClassSchedule": {
+      "title": "ClassSchedule",
+      "description": "Weekly school timetable for a specific class (1-A through 11-V), readable by all visitors and editable only by verified administrators.",
+      "type": "object",
+      "properties": {
+        "classId": {
+          "type": "string",
+          "description": "Class identifier such as 1-A, 1-V or 10-B",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shift": {
+          "type": "string",
+          "description": "School shift (1 or 2)",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "times": {
+          "type": "array",
+          "description": "Lesson start times for periods (1..8 items)"
+        },
+        "days": {
+          "type": "object",
+          "description": "Map of weekday keys (du, se, ch, pa, ju, sh) to bounded arrays of lesson strings",
+          "properties": {
+            "du": { "type": "array", "description": "Monday lessons" },
+            "se": { "type": "array", "description": "Tuesday lessons" },
+            "ch": { "type": "array", "description": "Wednesday lessons" },
+            "pa": { "type": "array", "description": "Thursday lessons" },
+            "ju": { "type": "array", "description": "Friday lessons" },
+            "sh": { "type": "array", "description": "Saturday lessons" }
+          }
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional schedule note shown below the timetable",
+          "maxLength": 300
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of administrator who updated this schedule",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "classId",
+        "shift",
+        "times",
+        "days",
+        "note",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "Admission": {
+      "title": "Admission",
+      "description": "Student admission application submitted by parents/visitors, privately readable and manageable only by verified school administrators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Admission reference identifier (e.g. ZM-2026-4812)",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Student full name",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "phone": {
+          "type": "string",
+          "description": "Parent or student contact phone number",
+          "minLength": 7,
+          "maxLength": 32
+        },
+        "cls": {
+          "type": "string",
+          "description": "Target grade number (1 to 11)",
+          "minLength": 1,
+          "maxLength": 2,
+          "pattern": "^([1-9]|1[01])$"
+        },
+        "msg": {
+          "type": "string",
+          "description": "Optional comment or question",
+          "maxLength": 1000
+        },
+        "lang": {
+          "type": "string",
+          "description": "Submission UI language code",
+          "enum": ["uz", "ru", "en"],
+          "minLength": 2,
+          "maxLength": 2
+        },
+        "status": {
+          "type": "string",
+          "description": "Review status",
+          "enum": ["new", "contacted", "accepted"],
+          "minLength": 3,
+          "maxLength": 20
+        },
+        "telegramSent": {
+          "type": "boolean",
+          "description": "Whether notification was also delivered to Telegram"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when application was submitted"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "phone",
+        "cls",
+        "msg",
+        "lang",
+        "status",
+        "telegramSent",
+        "createdAt"
+      ]
+    },
+    "News": {
+      "title": "News",
+      "description": "School news, announcements, events, and achievements publicly readable by all visitors and published by verified administrators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable news article identifier",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "News headline",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short summary shown in cards and notifications",
+          "maxLength": 400
+        },
+        "content": {
+          "type": "string",
+          "description": "Full news article body",
+          "minLength": 5,
+          "maxLength": 4000
+        },
+        "category": {
+          "type": "string",
+          "description": "News category",
+          "enum": ["announcement", "event", "achievement", "urgent"],
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional cover image URL or compressed JPEG data URL",
+          "maxLength": 45000
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether this news post is pinned at the top"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of publishing administrator or office",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of administrator who created the post",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when post was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "content",
+        "category",
+        "imageUrl",
+        "pinned",
+        "authorName",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+    "TeacherAccount": {
+      "title": "TeacherAccount",
+      "description": "Maps a Firebase Auth UID to a specific teacher directory ID so each teacher can log in with familiyasi-ismi and manage only their own profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher account",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "description": "Linked teacher document ID in /teachers",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Normalized familiyasi-ismi login slug",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "authEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Synthetic Firebase Auth login email mapped to this teacher",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of verified administrator who provisioned this account",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the teacher account was linked"
+        }
+      },
+      "required": [
+        "uid",
+        "teacherId",
+        "username",
+        "authEmail",
+        "createdBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/teachers/{teacherId}": {
+      "schema": {
+        "$ref": "#/entities/Teacher"
+      },
+      "description": "Publicly readable directory of teachers, class assignments, and certificates; writable by verified school administrators or self-updated by the linked teacher account."
+    },
+    "/teacherAccounts/{accountId}": {
+      "schema": {
+        "$ref": "#/entities/TeacherAccount"
+      },
+      "description": "Private UID-to-teacherId account links managed exclusively by verified administrators; teachers may read only their own link document."
+    },
+    "/schedules/{classId}": {
+      "schema": {
+        "$ref": "#/entities/ClassSchedule"
+      },
+      "description": "Publicly readable weekly timetables by class; writable only by verified school administrators."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Delegated school administrator accounts managed exclusively by the bootstrapped administrator."
+    },
+    "/admissions/{admissionId}": {
+      "schema": {
+        "$ref": "#/entities/Admission"
+      },
+      "description": "Student admission applications submittable by visitors and readable/manageable exclusively by verified administrators."
+    },
+    "/news/{newsId}": {
+      "schema": {
+        "$ref": "#/entities/News"
+      },
+      "description": "Publicly readable school news and announcements created, updated, and deleted exclusively by verified administrators."
+    }
+  }
+}
