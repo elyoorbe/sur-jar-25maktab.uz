@@ -1606,16 +1606,7 @@ export default function App() {
         />
       )}
 
-      {/* REAL-TIME NEWS NOTIFICATION ALERT */}
-      <NewsNotificationToast
-        lang={lang}
-        item={newsAlert}
-        onRead={() => {
-          markAllNewsSeen();
-          document.getElementById('news')?.scrollIntoView({ behavior: 'smooth' });
-        }}
-        onDismiss={() => markAllNewsSeen()}
-      />
+
 
       {/* MOBILE PWA INSTALL BANNER & OFFLINE INDICATOR */}
       <PWAInstallButton lang={lang} variant="banner" />

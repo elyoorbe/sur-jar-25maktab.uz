@@ -1731,9 +1731,9 @@ table.tt { border-collapse: collapse; width: 100%; min-width: 430px; font-size: 
 @media (hover: none) {
   /* Always expose teacher edit shortcut on touch screens */
   .teacher-edit-fab { opacity: 1 !important; pointer-events: auto !important; }
-  /* Reduce heavy nested continuous rotation & glow blur on mobile/touch WebViews */
-  .core { box-shadow: 0 0 28px -8px rgba(111, 139, 255, .45); }
-  .ring, .ring .chip, .core, .core span, .badge { animation-duration: 60s; }
+  /* Disable heavy continuous rotation on mobile touch devices to prevent rendering glitches */
+  .ring, .ring .chip, .core, .core span, .badge { animation: none !important; transform: none !important; }
+  .chip { position: absolute; transform: translate(-50%, -50%) !important; }
 }
 @media (max-width: 560px) {
   .cogrid { grid-template-columns: 1fr; }
