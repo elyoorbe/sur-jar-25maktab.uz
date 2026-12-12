@@ -11,12 +11,15 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -38,7 +41,10 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,13 +56,15 @@ public class MainActivity extends Activity {
     private static final int NOTIF_PERM_REQ = 2502;
     private static final String CHANNEL_ID = "maktab25_news";
     private static final String PRIMARY_BACKEND_URL = "https://sur-jar-25maktab.uz";
-    private static final String FALLBACK_BACKEND_URL =
-            "https://ais-pre-wm5qg6cx6vywvxob4wy2ha-1007791991635.asia-southeast1.run.app";
+    private static final int MAX_PROXY_BODY_BYTES = 4 * 1024 * 1024;
 
     private WebView webView;
     private ServerSocket serverSocket;
     private ExecutorService serverPool;
     private volatile boolean running = true;
+    private volatile int localServerPort = 0;
+    private volatile boolean mainPageLoaded = false;
+    private volatile boolean fellBackToLocal = false;
     private ValueCallback<Uri[]> fileUploadCallback;
     private final AtomicInteger notifIdCounter = new AtomicInteger(100);
 
@@ -77,6 +85,12 @@ public class MainActivity extends Activity {
         webView.setFitsSystemWindows(true);
         setContentView(webView);
 
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        if (Build.VERSION.SDK_INT >= 21) {
+            cookieManager.setAcceptThirdPartyCookies(webView, true);
+        }
+
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -90,7 +104,7 @@ public class MainActivity extends Activity {
         ws.setBuiltInZoomControls(false);
         ws.setDisplayZoomControls(false);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
-        ws.setUserAgentString(ws.getUserAgentString() + " Maktab25AndroidApp/1.5");
+        ws.setUserAgentString(ws.getUserAgentString() + " Maktab25AndroidApp/1.6");
         if (Build.VERSION.SDK_INT >= 21) {
             ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         }
@@ -101,17 +115,45 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url == null) return false;
-                if (url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")) {
+                String lower = url.toLowerCase(Locale.US);
+                boolean isLocal = lower.startsWith("http://127.0.0.1:") || lower.startsWith("http://localhost:");
+                boolean isPortal = lower.startsWith(PRIMARY_BACKEND_URL) || lower.startsWith("http://sur-jar-25maktab.uz");
+
+                if (isPortal || isLocal) {
+                    if (lower.endsWith(".apk") || lower.endsWith(".mobileconfig") || lower.contains("/api/ios-profile")) {
+                        openExternally(url);
+                        return true;
+                    }
                     return false;
                 }
-                if (url.startsWith("tel:") || url.startsWith("mailto:") || url.startsWith("https://") || url.startsWith("http://")) {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (Exception ignored) {
-                    }
+
+                if (lower.startsWith("tel:") || lower.startsWith("mailto:") || lower.startsWith("tg:") || lower.startsWith("https://") || lower.startsWith("http://")) {
+                    openExternally(url);
                     return true;
                 }
                 return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (url != null && url.startsWith(PRIMARY_BACKEND_URL)) {
+                    mainPageLoaded = true;
+                }
+                if (Build.VERSION.SDK_INT >= 21) {
+                    try {
+                        CookieManager.getInstance().flush();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                if (!fellBackToLocal && !mainPageLoaded && failingUrl != null && failingUrl.startsWith(PRIMARY_BACKEND_URL) && localServerPort > 0) {
+                    fellBackToLocal = true;
+                    view.loadUrl("http://127.0.0.1:" + localServerPort + "/");
+                }
             }
         });
 
@@ -128,16 +170,42 @@ public class MainActivity extends Activity {
                 fileUploadCallback = callback;
                 try {
                     Intent intent = params.createIntent();
-                    startActivityForResult(intent, FILE_CHOOSER_REQ);
+                    startActivityForResult(Intent.createChooser(intent, "Fayl tanlash"), FILE_CHOOSER_REQ);
                     return true;
                 } catch (Exception e) {
-                    fileUploadCallback = null;
-                    return false;
+                    try {
+                        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                        fallback.setType("image/*");
+                        startActivityForResult(Intent.createChooser(fallback, "Rasm tanlash"), FILE_CHOOSER_REQ);
+                        return true;
+                    } catch (Exception ignored) {
+                        fileUploadCallback = null;
+                        return false;
+                    }
                 }
             }
         });
 
         startEmbeddedServerAndLoad();
+    }
+
+    private void openExternally(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean isNetworkAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     private void requestNotificationPermissionIfNeeded() {
@@ -294,7 +362,7 @@ public class MainActivity extends Activity {
     private void startEmbeddedServerAndLoad() {
         try {
             serverSocket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
-            final int port = serverSocket.getLocalPort();
+            localServerPort = serverSocket.getLocalPort();
             serverPool = Executors.newFixedThreadPool(8);
 
             Thread acceptThread = new Thread(new Runnable() {
@@ -317,19 +385,28 @@ public class MainActivity extends Activity {
             acceptThread.setDaemon(true);
             acceptThread.start();
 
-            webView.loadUrl("http://127.0.0.1:" + port + "/");
+            if (isNetworkAvailable()) {
+                webView.loadUrl(PRIMARY_BACKEND_URL + "/");
+            } else {
+                fellBackToLocal = true;
+                webView.loadUrl("http://127.0.0.1:" + localServerPort + "/");
+            }
         } catch (IOException e) {
-            webView.loadData(
-                    "<html><body style='background:#0A1730;color:#fff;font-family:sans-serif;padding:32px'><h2>25-maktab</h2><p>Ilovani ishga tushirishda xatolik.</p></body></html>",
-                    "text/html",
-                    "UTF-8"
-            );
+            if (isNetworkAvailable()) {
+                webView.loadUrl(PRIMARY_BACKEND_URL + "/");
+            } else {
+                webView.loadData(
+                        "<html><body style='background:#0A1730;color:#fff;font-family:sans-serif;padding:32px'><h2>25-maktab</h2><p>Ilovani ishga tushirishda xatolik.</p></body></html>",
+                        "text/html",
+                        "UTF-8"
+                );
+            }
         }
     }
 
     private void handleClient(Socket socket) {
         try (Socket s = socket) {
-            s.setSoTimeout(15000);
+            s.setSoTimeout(20000);
             s.setTcpNoDelay(true);
             BufferedInputStream in = new BufferedInputStream(s.getInputStream());
             OutputStream out = s.getOutputStream();
@@ -343,6 +420,10 @@ public class MainActivity extends Activity {
             String rawTarget = parts.length > 1 ? parts[1] : "/";
 
             int contentLength = 0;
+            String reqContentType = "application/json; charset=utf-8";
+            String reqAuth = "";
+            String reqCookie = "";
+            String reqWith = "";
             while (true) {
                 String headerLine = readLine(in);
                 if (headerLine == null || headerLine.isEmpty()) {
@@ -354,9 +435,17 @@ public class MainActivity extends Activity {
                     String hVal = headerLine.substring(colon + 1).trim();
                     if ("content-length".equals(hName)) {
                         try {
-                            contentLength = Math.min(Integer.parseInt(hVal), 65536);
+                            contentLength = Math.min(Math.max(0, Integer.parseInt(hVal)), MAX_PROXY_BODY_BYTES);
                         } catch (NumberFormatException ignored) {
                         }
+                    } else if ("content-type".equals(hName)) {
+                        reqContentType = hVal;
+                    } else if ("authorization".equals(hName)) {
+                        reqAuth = hVal;
+                    } else if ("cookie".equals(hName)) {
+                        reqCookie = hVal;
+                    } else if ("x-requested-with".equals(hName)) {
+                        reqWith = hVal;
                     }
                 }
             }
@@ -369,6 +458,11 @@ public class MainActivity extends Activity {
                     int n = in.read(reqBody, readTotal, contentLength - readTotal);
                     if (n < 0) break;
                     readTotal += n;
+                }
+                if (readTotal < contentLength) {
+                    byte[] trimmedBody = new byte[readTotal];
+                    System.arraycopy(reqBody, 0, trimmedBody, 0, readTotal);
+                    reqBody = trimmedBody;
                 }
             }
 
@@ -391,8 +485,9 @@ public class MainActivity extends Activity {
                 return;
             }
 
-            if ("POST".equals(method) && "/api/admissions".equals(path)) {
-                proxyAdmissions(out, reqBody);
+            // Proxy ALL /api/* calls to live Cloudflare Worker & D1 database
+            if (path.startsWith("/api/")) {
+                proxyApiRequest(out, method, rawTarget, reqContentType, reqAuth, reqCookie, reqWith, reqBody);
                 return;
             }
 
@@ -426,68 +521,77 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static final class ProxyResult {
-        final int code;
-        final byte[] body;
-        final boolean transportError;
-
-        ProxyResult(int code, byte[] body, boolean transportError) {
-            this.code = code;
-            this.body = body;
-            this.transportError = transportError;
-        }
-    }
-
-    private ProxyResult postAdmissionsToUrl(String baseUrl, byte[] reqBody) {
+    private void proxyApiRequest(
+            OutputStream out,
+            String method,
+            String rawTarget,
+            String reqContentType,
+            String reqAuth,
+            String reqCookie,
+            String reqWith,
+            byte[] reqBody
+    ) throws IOException {
         HttpsURLConnection conn = null;
         try {
-            URL url = new URL(baseUrl + "/api/admissions");
+            String target = rawTarget.startsWith("/") ? rawTarget : "/" + rawTarget;
+            URL url = new URL(PRIMARY_BACKEND_URL + target);
             conn = (HttpsURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(12000);
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestMethod(method);
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(15000);
+            conn.setRequestProperty("Accept", "application/json");
+            if (!reqAuth.isEmpty()) {
+                conn.setRequestProperty("Authorization", reqAuth);
+            }
+            if (!reqCookie.isEmpty()) {
+                conn.setRequestProperty("Cookie", reqCookie);
+            }
+            if (!reqWith.isEmpty()) {
+                conn.setRequestProperty("X-Requested-With", reqWith);
+            } else {
+                conn.setRequestProperty("X-Requested-With", "Maktab25Portal");
+            }
 
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(reqBody);
+            boolean sendsBody = "POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method);
+            if (sendsBody && reqBody.length > 0) {
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", reqContentType);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(reqBody);
+                }
             }
 
             int code = conn.getResponseCode();
             InputStream respStream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             byte[] respBytes = respStream != null ? readAll(respStream) : new byte[0];
-            return new ProxyResult(code, respBytes, false);
+            String respContentType = conn.getContentType();
+            if (respContentType == null || respContentType.isEmpty()) {
+                respContentType = "application/json; charset=utf-8";
+            }
+
+            List<String> setCookies = new ArrayList<>();
+            Map<String, List<String>> headerFields = conn.getHeaderFields();
+            if (headerFields != null) {
+                for (Map.Entry<String, List<String>> entry : headerFields.entrySet()) {
+                    if (entry.getKey() != null && "set-cookie".equalsIgnoreCase(entry.getKey()) && entry.getValue() != null) {
+                        for (String cookieLine : entry.getValue()) {
+                            // Strip Secure attribute so localhost fallback WebView can store cookie if offline->online transition happened
+                            String cleaned = cookieLine.replaceAll("(?i);\\s*Secure", "");
+                            setCookies.add(cleaned);
+                        }
+                    }
+                }
+            }
+
+            sendProxyResponse(out, code, respContentType, setCookies, "HEAD".equals(method) ? new byte[0] : respBytes);
         } catch (Exception e) {
-            return new ProxyResult(502, new byte[0], true);
+            String errJson = "{\"ok\":false,\"code\":\"NETWORK_ERROR\",\"error\":\"Internet aloqasi yoki server bilan bog'lanishda xatolik.\"}";
+            sendResponse(out, 502, "application/json; charset=utf-8", errJson.getBytes(StandardCharsets.UTF_8));
         } finally {
             if (conn != null) {
                 conn.disconnect();
             }
         }
-    }
-
-    private void proxyAdmissions(OutputStream out, byte[] reqBody) throws IOException {
-        ProxyResult result = postAdmissionsToUrl(PRIMARY_BACKEND_URL, reqBody);
-        if (result.transportError || result.code == 404 || result.code >= 500) {
-            ProxyResult fallback = postAdmissionsToUrl(FALLBACK_BACKEND_URL, reqBody);
-            if (!fallback.transportError && fallback.code != 404) {
-                result = fallback;
-            }
-        }
-
-        if (result.transportError) {
-            String errJson = "{\"ok\":false,\"code\":\"NETWORK_ERROR\",\"error\":\"Internet aloqasi yoki Telegram serveri bilan bog'lanishda xatolik.\"}";
-            sendResponse(out, 502, "application/json; charset=utf-8", errJson.getBytes(StandardCharsets.UTF_8));
-            return;
-        }
-
-        if (result.code == 404) {
-            String errJson = "{\"ok\":false,\"code\":\"BACKEND_NOT_PUBLISHED\",\"error\":\"Onlayn qabul serveri hali nashr qilinmagan. Domen DNS sozlamasini tekshiring.\"}";
-            sendResponse(out, 503, "application/json; charset=utf-8", errJson.getBytes(StandardCharsets.UTF_8));
-            return;
-        }
-
-        sendResponse(out, result.code, "application/json; charset=utf-8", result.body);
     }
 
     private byte[] readAsset(String assetPath) {
@@ -531,6 +635,30 @@ public class MainActivity extends Activity {
                 ? "public, max-age=86400"
                 : "no-cache";
         sendResponseWithCache(out, 200, contentType, body, cacheHeader);
+    }
+
+    private static void sendProxyResponse(
+            OutputStream out,
+            int status,
+            String contentType,
+            List<String> setCookies,
+            byte[] body
+    ) throws IOException {
+        String reason = status == 200 ? "OK" : (status == 404 ? "Not Found" : "Response");
+        StringBuilder sb = new StringBuilder();
+        sb.append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n");
+        sb.append("Content-Type: ").append(contentType).append("\r\n");
+        sb.append("Content-Length: ").append(body.length).append("\r\n");
+        sb.append("Cache-Control: no-store\r\n");
+        if (setCookies != null) {
+            for (String sc : setCookies) {
+                sb.append("Set-Cookie: ").append(sc).append("\r\n");
+            }
+        }
+        sb.append("Connection: close\r\n\r\n");
+        out.write(sb.toString().getBytes(StandardCharsets.US_ASCII));
+        out.write(body);
+        out.flush();
     }
 
     private static void sendResponseWithCache(OutputStream out, int status, String contentType, byte[] body, String cacheControl) throws IOException {
@@ -580,6 +708,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (Build.VERSION.SDK_INT >= 21) {
+            try {
+                CookieManager.getInstance().flush();
+            } catch (Exception ignored) {
+            }
+        }
+        super.onPause();
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
@@ -591,6 +730,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         running = false;
+        if (Build.VERSION.SDK_INT >= 21) {
+            try {
+                CookieManager.getInstance().flush();
+            } catch (Exception ignored) {
+            }
+        }
         try {
             if (serverSocket != null) serverSocket.close();
         } catch (IOException ignored) {

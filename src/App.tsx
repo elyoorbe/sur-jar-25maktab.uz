@@ -8,7 +8,6 @@ const AdminModal = lazy(() =>
   import('./components/AdminModal').then((m) => ({ default: m.AdminModal }))
 );
 import { HeroSection } from './components/HeroSection';
-import { NewsNotificationToast } from './components/NewsNotificationToast';
 import { NewsSection } from './components/NewsSection';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -125,7 +124,6 @@ export default function App() {
     }
     return [];
   });
-  const [newsAlert, setNewsAlert] = useState<NewsItem | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.Maktab25Bridge?.showNotification) {
       return true;
@@ -264,21 +262,6 @@ export default function App() {
         if (!initialNewsLoadedRef.current) {
           initialNewsLoadedRef.current = true;
           nextNews.forEach((n) => knownNewsIdsRef.current.add(n.id));
-          let storedSeen: string[] = [];
-          try {
-            const raw = localStorage.getItem('m25-seen-news-v1');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (Array.isArray(parsed)) storedSeen = parsed;
-            }
-          } catch {
-            // ignore
-          }
-          const seenSet = new Set(storedSeen);
-          const unreadLatest = nextNews.find((n) => !seenSet.has(n.id));
-          if (unreadLatest) {
-            setNewsAlert(unreadLatest);
-          }
           return;
         }
 
@@ -286,7 +269,6 @@ export default function App() {
         nextNews.forEach((n) => knownNewsIdsRef.current.add(n.id));
         if (newlyArrived.length > 0) {
           const newest = newlyArrived[0];
-          setNewsAlert(newest);
           triggerSystemNotification(newest);
         }
       },
@@ -510,7 +492,6 @@ export default function App() {
   const markAllNewsSeen = useCallback(() => {
     const ids = news.map((n) => n.id);
     setSeenNewsIds(ids);
-    setNewsAlert(null);
     try {
       localStorage.setItem('m25-seen-news-v1', JSON.stringify(ids.slice(0, 100)));
     } catch {
@@ -1240,6 +1221,71 @@ export default function App() {
           </div>
         </section>
 
+        {/* MOBILE APP / APK DOWNLOAD */}
+        <AppDownloadSection lang={lang} />
+
+        {/* CONTACT */}
+        <section className="sec" id="contact" style={{ paddingTop: 'clamp(52px,7vw,92px)' }}>
+          <div className="wrap">
+            <div className="head">
+              <div>
+                <span className="eyebrow">{translate(lang, 'nav.contact')}</span>
+                <h2>{translate(lang, 'ct.h2')}</h2>
+              </div>
+            </div>
+            <div className="contact">
+              <div className="card cbox">
+                <div className="ic">
+                  <Ico name="i-pin" />
+                </div>
+                <h3>{translate(lang, 'ct.addr.h3')}</h3>
+                <div className="val">{translate(lang, 'ct.addr.v')}</div>
+                <span className="muted">{translate(lang, 'ct.addr.note')}</span>
+              </div>
+
+              <div className="card cbox">
+                <div className="ic">
+                  <Ico name="i-phone" />
+                </div>
+                <h3>{translate(lang, 'ct.phone.h3')}</h3>
+                <div className="val">
+                  <a href="tel:+998970074011" className="hover:underline">
+                    +998 97 007 40 11
+                  </a>
+                  <button
+                    className="copy"
+                    type="button"
+                    onClick={() => void handleCopy('+998970074011')}
+                  >
+                    {translate(lang, 'ct.copy')}
+                  </button>
+                </div>
+                <span className="muted">{translate(lang, 'ct.phone.note')}</span>
+              </div>
+
+              <div className="card cbox">
+                <div className="ic">
+                  <Ico name="i-mail" />
+                </div>
+                <h3>{translate(lang, 'ct.mail.h3')}</h3>
+                <div className="val">
+                  <a href="mailto:elyorbe911@gmail.com" className="hover:underline break-all">
+                    elyorbe911@gmail.com
+                  </a>
+                  <button
+                    className="copy"
+                    type="button"
+                    onClick={() => void handleCopy('elyorbe911@gmail.com')}
+                  >
+                    {translate(lang, 'ct.copy')}
+                  </button>
+                </div>
+                <span className="muted">{translate(lang, 'ct.mail.note')}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* ADMISSION */}
         <section className="sec admit" id="admit">
           <div className="wrap admit-grid">
@@ -1399,71 +1445,6 @@ export default function App() {
             </div>
           </div>
         </section>
-
-        {/* CONTACT */}
-        <section className="sec" id="contact" style={{ paddingTop: 'clamp(52px,7vw,92px)' }}>
-          <div className="wrap">
-            <div className="head">
-              <div>
-                <span className="eyebrow">{translate(lang, 'nav.contact')}</span>
-                <h2>{translate(lang, 'ct.h2')}</h2>
-              </div>
-            </div>
-            <div className="contact">
-              <div className="card cbox">
-                <div className="ic">
-                  <Ico name="i-pin" />
-                </div>
-                <h3>{translate(lang, 'ct.addr.h3')}</h3>
-                <div className="val">{translate(lang, 'ct.addr.v')}</div>
-                <span className="muted">{translate(lang, 'ct.addr.note')}</span>
-              </div>
-
-              <div className="card cbox">
-                <div className="ic">
-                  <Ico name="i-phone" />
-                </div>
-                <h3>{translate(lang, 'ct.phone.h3')}</h3>
-                <div className="val">
-                  <a href="tel:+998970074011" className="hover:underline">
-                    +998 97 007 40 11
-                  </a>
-                  <button
-                    className="copy"
-                    type="button"
-                    onClick={() => void handleCopy('+998970074011')}
-                  >
-                    {translate(lang, 'ct.copy')}
-                  </button>
-                </div>
-                <span className="muted">{translate(lang, 'ct.phone.note')}</span>
-              </div>
-
-              <div className="card cbox">
-                <div className="ic">
-                  <Ico name="i-mail" />
-                </div>
-                <h3>{translate(lang, 'ct.mail.h3')}</h3>
-                <div className="val">
-                  <a href="mailto:elyorbe911@gmail.com" className="hover:underline break-all">
-                    elyorbe911@gmail.com
-                  </a>
-                  <button
-                    className="copy"
-                    type="button"
-                    onClick={() => void handleCopy('elyorbe911@gmail.com')}
-                  >
-                    {translate(lang, 'ct.copy')}
-                  </button>
-                </div>
-                <span className="muted">{translate(lang, 'ct.mail.note')}</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* MOBILE APP / APK DOWNLOAD */}
-        <AppDownloadSection lang={lang} />
       </main>
 
       {/* FOOTER */}

@@ -45,6 +45,7 @@ export const SUBJECT_GROUPS = [
 
 export const SUBJECT_OPTIONS = [
   'sub.teacher',
+  'sub.direktor',
   'sub.bosh',
   'sub.mat',
   'sub.matc',

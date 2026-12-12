@@ -230,6 +230,7 @@ export const TR: Record<string, [string, string, string]> = {
   'grp.gum': ['Gumanitar', 'Гуманитарные', 'Humanities'],
   'grp.san': ["San'at va sport", 'Искусство и спорт', 'Arts & sports'],
   'sub.teacher': ["O'qituvchi", 'Учитель', 'Teacher'],
+  'sub.direktor': ['Direktor', 'Директор', 'Principal'],
   'sub.bosh': ["Boshlang'ich sinf", 'Начальные классы', 'Primary school'],
   'sub.mat': ['Matematika', 'Математика', 'Mathematics'],
   'sub.ona': ['Ona tili va adabiyot', 'Родной язык и литература', 'Native language & literature'],

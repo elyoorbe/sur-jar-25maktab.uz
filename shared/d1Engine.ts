@@ -47,6 +47,8 @@ const SUPER_ADMIN_USERNAME = 'elyor';
 const TEACHER_AUTH_DOMAIN = 'teacher.maktab25.uz';
 const PBKDF2_ITERATIONS = 50_000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_MAX_AGE_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
+const SESSION_COOKIE_NAME = 'm25_session';
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS users (
@@ -140,13 +142,23 @@ export async function ensureD1Schema(db: D1DatabaseLike): Promise<void> {
   ensuredDatabases.add(db);
 }
 
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
+function jsonResponse(
+  body: Record<string, unknown>,
+  status = 200,
+  extraHeaders?: Record<string, string>
+): Response {
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) {
+      headers.set(k, v);
+    }
+  }
   return new Response(JSON.stringify(body), {
     status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-    },
+    headers,
   });
 }
 
@@ -298,6 +310,61 @@ function toPublicUser(row: UserRow): D1UserPublic {
   };
 }
 
+const CYRILLIC_TO_LATIN: Record<string, string> = {
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  е: 'e',
+  ё: 'yo',
+  ж: 'j',
+  з: 'z',
+  и: 'i',
+  й: 'y',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'x',
+  ц: 'ts',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sh',
+  ъ: '',
+  ы: 'i',
+  ь: '',
+  э: 'e',
+  ю: 'yu',
+  я: 'ya',
+  ў: 'o',
+  қ: 'q',
+  ғ: 'g',
+  ҳ: 'h',
+};
+
+function transliterateAndSlugify(raw: string): string {
+  const lower = stripControlChars(raw).trim().toLowerCase();
+  let transliterated = '';
+  for (const ch of lower) {
+    transliterated += CYRILLIC_TO_LATIN[ch] !== undefined ? CYRILLIC_TO_LATIN[ch] : ch;
+  }
+  return transliterated
+    .replace(/['’‘`ʼʻʹ"]/g, '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[._\s]+/g, '-')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function normalizeIdentifier(raw: string): { username: string; email: string } {
   const trimmed = stripControlChars(raw).trim().toLowerCase();
   if (!trimmed) return { username: '', email: '' };
@@ -305,13 +372,17 @@ function normalizeIdentifier(raw: string): { username: string; email: string } {
     return { username: SUPER_ADMIN_USERNAME, email: SUPER_ADMIN_EMAIL };
   }
   if (trimmed.includes('@')) {
-    const localPart = trimmed.split('@')[0] || trimmed;
-    return { username: localPart, email: trimmed };
+    const [rawLocal = '', rawDomain = ''] = trimmed.split('@');
+    if (rawDomain === TEACHER_AUTH_DOMAIN) {
+      const slug = transliterateAndSlugify(rawLocal);
+      return {
+        username: slug || rawLocal,
+        email: slug ? `${slug}@${TEACHER_AUTH_DOMAIN}` : trimmed,
+      };
+    }
+    return { username: rawLocal || trimmed, email: trimmed };
   }
-  const slug = trimmed
-    .replace(/[._\s]+/g, '-')
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  const slug = transliterateAndSlugify(trimmed);
   return {
     username: slug,
     email: slug ? `${slug}@${TEACHER_AUTH_DOMAIN}` : '',
@@ -394,11 +465,88 @@ async function createSessionForUser(db: D1DatabaseLike, userId: string): Promise
   return token;
 }
 
-async function authenticateRequest(db: D1DatabaseLike, request: Request): Promise<{ user: UserRow; tokenHash: string } | null> {
+function parseCookieHeader(cookieHeader: string, name: string): string {
+  if (!cookieHeader) return '';
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    if (part.slice(0, eqIdx).trim() === name) {
+      return part.slice(eqIdx + 1).trim();
+    }
+  }
+  return '';
+}
+
+function buildSessionCookieHeader(request: Request, token: string, maxAgeSeconds: number): string {
+  let isHttps = false;
+  try {
+    const reqUrl = new URL(request.url);
+    const forwardedProto = (request.headers.get('x-forwarded-proto') || '').toLowerCase();
+    isHttps = reqUrl.protocol === 'https:' || forwardedProto === 'https';
+  } catch {
+    isHttps = false;
+  }
+  const fetchDest = (request.headers.get('sec-fetch-dest') || '').toLowerCase();
+  const fetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
+  const isEmbeddedCrossSite = isHttps && (fetchDest === 'iframe' || fetchSite === 'cross-site');
+
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${token}`,
+    'Path=/',
+    `Max-Age=${maxAgeSeconds}`,
+    'HttpOnly',
+  ];
+  if (isEmbeddedCrossSite) {
+    attrs.push('SameSite=None', 'Secure', 'Partitioned');
+  } else if (isHttps) {
+    attrs.push('SameSite=Lax', 'Secure');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  return attrs.join('; ');
+}
+
+function isSafeCookieMutationRequest(request: Request, authSource: 'bearer' | 'cookie'): boolean {
+  if (authSource === 'bearer') return true;
+  const method = request.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  if (request.headers.get('x-requested-with')) return true;
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const reqHost = (
+        request.headers.get('x-forwarded-host') ||
+        request.headers.get('host') ||
+        new URL(request.url).host
+      ).toLowerCase();
+      return Boolean(originHost && reqHost && originHost === reqHost);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function authenticateRequest(
+  db: D1DatabaseLike,
+  request: Request
+): Promise<{ user: UserRow; tokenHash: string; authSource: 'bearer' | 'cookie' } | null> {
   const authHeader = request.headers.get('authorization') || request.headers.get('Authorization') || '';
   const match = /^Bearer\s+([0-9a-f]{32,128})$/i.exec(authHeader.trim());
-  if (!match) return null;
-  const token = match[1];
+  let token = match ? match[1] : '';
+  let authSource: 'bearer' | 'cookie' = 'bearer';
+
+  if (!token) {
+    const cookieVal = parseCookieHeader(request.headers.get('cookie') || '', SESSION_COOKIE_NAME);
+    if (/^[0-9a-f]{32,128}$/i.test(cookieVal)) {
+      token = cookieVal;
+      authSource = 'cookie';
+    }
+  }
+
+  if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const now = Date.now();
   const row = await db
@@ -410,7 +558,7 @@ async function authenticateRequest(db: D1DatabaseLike, request: Request): Promis
     .bind(tokenHash, now)
     .first<UserRow>();
   if (!row) return null;
-  return { user: row, tokenHash };
+  return { user: row, tokenHash, authSource };
 }
 
 function isAdminRole(user: UserRow): boolean {
@@ -717,7 +865,11 @@ export async function handleD1ApiRequest(
     }
 
     const token = await createSessionForUser(db, created.id);
-    return jsonResponse({ ok: true, token, user: toPublicUser(created) });
+    return jsonResponse(
+      { ok: true, token, user: toPublicUser(created) },
+      200,
+      { 'Set-Cookie': buildSessionCookieHeader(request, token, SESSION_MAX_AGE_SECONDS) }
+    );
   }
 
   // 4. Login (super admin, delegated admin, or any of the 102 teachers)
@@ -756,7 +908,11 @@ export async function handleD1ApiRequest(
       }
       if (superUser) {
         const token = await createSessionForUser(db, superUser.id);
-        return jsonResponse({ ok: true, token, user: toPublicUser(superUser) });
+        return jsonResponse(
+          { ok: true, token, user: toPublicUser(superUser) },
+          200,
+          { 'Set-Cookie': buildSessionCookieHeader(request, token, SESSION_MAX_AGE_SECONDS) }
+        );
       }
     }
 
@@ -782,16 +938,27 @@ export async function handleD1ApiRequest(
     }
 
     const token = await createSessionForUser(db, userRow.id);
-    return jsonResponse({ ok: true, token, user: toPublicUser(userRow) });
+    return jsonResponse(
+      { ok: true, token, user: toPublicUser(userRow) },
+      200,
+      { 'Set-Cookie': buildSessionCookieHeader(request, token, SESSION_MAX_AGE_SECONDS) }
+    );
   }
 
   // 5. Logout
   if (method === 'POST' && path === '/api/auth/logout') {
     const authCtx = await authenticateRequest(db, request);
     if (authCtx) {
+      if (!isSafeCookieMutationRequest(request, authCtx.authSource)) {
+        return jsonResponse({ ok: false, code: 'FORBIDDEN', error: 'Ruxsat etilmagan so‘rov.' }, 403);
+      }
       await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(authCtx.tokenHash).run();
     }
-    return jsonResponse({ ok: true });
+    return jsonResponse(
+      { ok: true },
+      200,
+      { 'Set-Cookie': buildSessionCookieHeader(request, '', 0) }
+    );
   }
 
   // 6. Change own password (admin or teacher)
@@ -799,6 +966,9 @@ export async function handleD1ApiRequest(
     const authCtx = await authenticateRequest(db, request);
     if (!authCtx) {
       return jsonResponse({ ok: false, code: 'UNAUTHORIZED', error: 'Avval tizimga kiring.' }, 401);
+    }
+    if (!isSafeCookieMutationRequest(request, authCtx.authSource)) {
+      return jsonResponse({ ok: false, code: 'FORBIDDEN', error: 'Ruxsat etilmagan so‘rov.' }, 403);
     }
     const bodyRes = await readJsonBody(request, 16384);
     if (!bodyRes.ok) return bodyRes.response;
@@ -904,10 +1074,13 @@ export async function handleD1ApiRequest(
     return jsonResponse({ ok: true, refId, telegramSent });
   }
 
-  // Protected routes below require a valid Bearer session
+  // Protected routes below require a valid Bearer or HttpOnly cookie session
   const authCtx = await authenticateRequest(db, request);
   if (!authCtx) {
     return jsonResponse({ ok: false, code: 'UNAUTHORIZED', error: 'Avtorizatsiya talab qilinadi.' }, 401);
+  }
+  if (!isSafeCookieMutationRequest(request, authCtx.authSource)) {
+    return jsonResponse({ ok: false, code: 'FORBIDDEN', error: 'Ruxsat etilmagan so‘rov.' }, 403);
   }
   const actor = authCtx.user;
 
@@ -1290,7 +1463,7 @@ export async function handleD1ApiRequest(
         return jsonResponse({ ok: false, code: 'INVALID_TEACHER_ACCOUNT', error: 'O‘qituvchi login ma’lumotlari noto‘g‘ri.' }, 400);
       }
 
-      const username = rawUsername.replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 140);
+      const username = transliterateAndSlugify(rawUsername).slice(0, 140);
       const authEmail = `${username}@${TEACHER_AUTH_DOMAIN}`;
       const userId = `u-${teacherId}`;
       const passwordHash = await hashPassword(password);

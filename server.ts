@@ -395,9 +395,16 @@ async function startServer() {
         TELEGRAM_API_BASE: process.env.TELEGRAM_API_BASE,
       });
       res.status(apiRes.status);
+      const setCookies =
+        typeof apiRes.headers.getSetCookie === 'function' ? apiRes.headers.getSetCookie() : [];
       apiRes.headers.forEach((value, key) => {
-        res.setHeader(key, value);
+        if (key.toLowerCase() !== 'set-cookie') {
+          res.setHeader(key, value);
+        }
       });
+      if (setCookies.length > 0) {
+        res.setHeader('Set-Cookie', setCookies);
+      }
       const text = await apiRes.text();
       res.send(text);
     } catch (err) {

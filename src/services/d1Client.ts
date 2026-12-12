@@ -97,12 +97,16 @@ export async function apiFetch<T = Record<string, unknown>>(
   if (memoryAuthToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${memoryAuthToken}`);
   }
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'Maktab25Portal');
+  }
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
   const response = await fetch(path, {
     ...init,
+    credentials: init.credentials || 'same-origin',
     headers,
     cache: 'no-store',
   });
@@ -112,7 +116,7 @@ export async function apiFetch<T = Record<string, unknown>>(
     | null;
 
   if (!response.ok || data?.ok === false) {
-    if (response.status === 401 && memoryAuthToken && path !== '/api/auth/login') {
+    if (response.status === 401 && (memoryAuthToken || currentUser) && path !== '/api/auth/login') {
       memoryAuthToken = null;
       currentUser = null;
       notifyAuthListeners();
@@ -208,7 +212,7 @@ export async function loginWithD1(identifier: string, password: string): Promise
 
 export async function logoutFromD1(): Promise<void> {
   try {
-    if (memoryAuthToken) {
+    if (memoryAuthToken || currentUser) {
       await apiFetch('/api/auth/logout', { method: 'POST' });
     }
   } catch {
@@ -339,7 +343,7 @@ export function clearAdminOverviewCache(): void {
 }
 
 export async function refreshAdminOverview(): Promise<AdminOverviewSnapshot | null> {
-  if (!memoryAuthToken) return null;
+  if (!memoryAuthToken && !currentUser) return null;
   if (overviewFetchPromise) return overviewFetchPromise;
   overviewFetchPromise = apiFetch<AdminOverviewSnapshot & { ok: boolean }>('/api/admin/overview')
     .then((res) => {

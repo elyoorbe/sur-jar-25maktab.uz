@@ -1,4 +1,4 @@
-const CACHE_NAME = 'maktab25-pwa-v8';
+const CACHE_NAME = 'maktab25-pwa-v9';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -82,7 +82,7 @@ self.addEventListener('fetch', (event) => {
   // Navigation requests: network-first, fallback to cached shell for offline support
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
